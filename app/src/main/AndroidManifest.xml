@@ -5,11 +5,12 @@
 
     <application
         android:label="ChatApp"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:hardwareAccelerated="true">
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+
         <activity
             android:name=".MainActivity"
             android:exported="true">
@@ -22,3 +23,4 @@
         </activity>
     </application>
 </manifest>
+
