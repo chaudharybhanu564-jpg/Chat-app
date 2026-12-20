@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -12,22 +13,58 @@
 <!-- LOGIN / SIGNUP -->
 <div id="auth" class="auth">
   <div class="auth-card">
+
     <div class="brand">💬 ChatApp</div>
 
     <h1 id="authTitle">Welcome back</h1>
     <p id="authSub">Login to continue chatting</p>
 
-    <input id="name" placeholder="Your name" class="signupOnly">
-    <input id="email" type="email" placeholder="Email">
-    <input id="password" type="password" placeholder="Password (6+ characters)">
+    <div id="authFields">
+      <input id="name" placeholder="Your name" class="signupOnly">
+      <input id="email" type="email" placeholder="Email">
+      <input id="password" type="password" placeholder="Password (6+ characters)">
 
-    <button id="authBtn">Login</button>
+      <button id="authBtn">Login</button>
 
-    <p class="switch" id="switch">
-      Don't have an account? <b>Sign up</b>
-    </p>
+      <p class="switch" id="switch">
+        Don't have an account? <b>Sign up</b>
+      </p>
+    </div>
+
+    <!-- OTP VERIFICATION -->
+    <div id="otpSection" class="hidden">
+
+      <h2>Verify Your Email 📧</h2>
+
+      <p id="otpEmailNote">
+        Enter the 6-digit code sent to your email.
+      </p>
+
+      <input
+        id="otpInput"
+        type="text"
+        inputmode="numeric"
+        maxlength="6"
+        placeholder="Enter 6-digit OTP"
+        autocomplete="one-time-code"
+      >
+
+      <button id="verifyOtpBtn">
+        Verify OTP
+      </button>
+
+      <button id="resendOtpBtn" type="button">
+        Resend OTP
+      </button>
+
+      <button id="backToSignupBtn" type="button">
+        Back to Sign Up
+      </button>
+
+    </div>
 
     <div id="error"></div>
+
   </div>
 </div>
 
@@ -39,6 +76,7 @@
   <aside class="sidebar">
 
     <header class="appHeader">
+
       <button id="profileBtn" class="profileButton">
         <div class="avatar me" id="myAvatar">M</div>
       </button>
@@ -48,8 +86,8 @@
       <button id="settingsBtn" class="topButton">⚙️</button>
 
       <button id="logout">↪</button>
-    </header>
 
+    </header>
 
     <!-- MAIN MENU -->
     <div class="featureMenu">
@@ -63,7 +101,6 @@
       </button>
 
     </div>
-
 
     <!-- SEARCH -->
     <div class="search">
@@ -81,7 +118,9 @@
   <main class="chat">
 
     <header class="chatHead">
-<button onclick="history.back()" style="background:none;border:none;font-size:24px;cursor:pointer;">←</button>
+
+      <button onclick="history.back()" style="background:none;border:none;font-size:24px;cursor:pointer;">←</button>
+
       <div id="chatAvatar" class="avatar">?</div>
 
       <div>
@@ -91,13 +130,11 @@
 
     </header>
 
-
     <section id="messages" class="messages">
       <div class="empty">
         Select a person to start chatting 💬
       </div>
     </section>
-
 
     <form id="form" class="composer">
 
@@ -135,9 +172,9 @@
         Hey there! I am using ChatApp.
       </p>
 
-    <button class="panelAction" id="editProfileBtn">
-  👤 Edit Profile
-</button>
+      <button class="panelAction" id="editProfileBtn">
+        👤 Edit Profile
+      </button>
 
     </div>
 
@@ -154,9 +191,9 @@
 
     <div class="settingsList">
 
-    <button class="settingItem" id="accountBtn">
-  👤 <span>Account</span>
-</button>
+      <button class="settingItem" id="accountBtn">
+        👤 <span>Account</span>
+      </button>
 
       <button class="settingItem">
         🔔 <span>Notifications</span>
@@ -173,44 +210,50 @@
       <button class="settingItem">
         🛡️ <span>Security</span>
       </button>
-      
-    <button class="settingItem" id="voiceControlBtn">
-  🎤 <span>Voice Control</span>
-</button>
+
+      <button class="settingItem" id="voiceControlBtn">
+        🎤 <span>Voice Control</span>
+      </button>
+
     </div>
 
   </section>
-<!-- VOICE CONTROL PANEL -->
-<section id="voiceControlPanel" class="featurePanel hidden">
 
-  <div class="panelHeader">
-    <button class="backBtn" data-close="voiceControlPanel">←</button>
-    <h2>Voice Control</h2>
-  </div>
 
-  <div class="accountContent">
+  <!-- VOICE CONTROL PANEL -->
+  <section id="voiceControlPanel" class="featurePanel hidden">
 
-    <button class="panelAction" id="voiceToggleBtn">
-      🎤 Turn Voice Control ON
-    </button>
+    <div class="panelHeader">
+      <button class="backBtn" data-close="voiceControlPanel">←</button>
+      <h2>Voice Control</h2>
+    </div>
 
-    <input
-      id="voiceCommandInput"
-      type="text"
-      placeholder="Set your voice command"
-    >
+    <div class="accountContent">
 
-    <button class="panelAction" id="saveVoiceCommandBtn">
-      💾 Save Command
-    </button>
-    <button class="panelAction" id="startVoiceBtn">
-  🎙️ Start Listening
-</button>
-    <p id="voiceStatus">Voice Control is OFF</p>
+      <button class="panelAction" id="voiceToggleBtn">
+        🎤 Turn Voice Control ON
+      </button>
 
-  </div>
+      <input
+        id="voiceCommandInput"
+        type="text"
+        placeholder="Set your voice command"
+      >
 
-</section>
+      <button class="panelAction" id="saveVoiceCommandBtn">
+        💾 Save Command
+      </button>
+
+      <button class="panelAction" id="startVoiceBtn">
+        🎙️ Start Listening
+      </button>
+
+      <p id="voiceStatus">Voice Control is OFF</p>
+
+    </div>
+
+  </section>
+
 
   <!-- ACCOUNT PANEL -->
   <section id="accountPanel" class="featurePanel hidden">
@@ -221,9 +264,11 @@
     </div>
 
     <div class="accountContent">
-<button class="panelAction" id="accountEditProfileBtn">
-  👤 Edit Profile
-</button>
+
+      <button class="panelAction" id="accountEditProfileBtn">
+        👤 Edit Profile
+      </button>
+
       <button class="panelAction" id="changeEmailBtn">
         📧 Change Email
       </button>
@@ -239,6 +284,8 @@
     </div>
 
   </section>
+
+
   <!-- EDIT PROFILE PANEL -->
   <section id="editProfilePanel" class="featurePanel hidden">
 
@@ -267,6 +314,7 @@
     </div>
 
   </section>
+
 
   <!-- STATUS PANEL -->
   <section id="statusPanel" class="featurePanel hidden">
