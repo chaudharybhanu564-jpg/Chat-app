@@ -1,1 +1,133 @@
 
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChatApp Admin</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #101827;
+      color: white;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container {
+      max-width: 1000px;
+      margin: 40px auto;
+    }
+    .panel {
+      background: #1c293b;
+      padding: 24px;
+      border-radius: 14px;
+      margin-bottom: 20px;
+    }
+    h1, h2 { margin-top: 0; }
+    input {
+      width: 100%;
+      padding: 13px;
+      margin: 9px 0;
+      border: 1px solid #42516a;
+      border-radius: 8px;
+      background: #101827;
+      color: white;
+    }
+    button {
+      padding: 12px 18px;
+      border: 0;
+      border-radius: 8px;
+      background: #2878f0;
+      color: white;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    .hidden { display: none; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+    }
+    .stat {
+      background: #263750;
+      padding: 18px;
+      border-radius: 10px;
+    }
+    .number {
+      font-size: 28px;
+      font-weight: bold;
+      margin-top: 10px;
+    }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 650px;
+    }
+    th, td {
+      text-align: left;
+      padding: 12px;
+      border-bottom: 1px solid #40506a;
+    }
+    .error { color: #ff8585; }
+    .muted { color: #bdc9d9; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section id="loginPanel" class="panel">
+      <h1>ChatApp Admin</h1>
+      <p class="muted">Sign in to manage your dashboard.</p>
+      <form id="loginForm">
+        <input id="adminUsername" placeholder="Admin username" required>
+        <input id="adminPassword" type="password" placeholder="Admin password" required>
+        <button type="submit">Login</button>
+      </form>
+      <p id="loginError" class="error"></p>
+    </section>
+
+    <section id="dashboard" class="hidden">
+      <div class="panel">
+        <h1>Admin Dashboard</h1>
+        <p class="muted">ChatApp account overview</p>
+        <button id="refreshBtn">Refresh</button>
+        <button id="logoutBtn">Logout</button>
+      </div>
+
+      <div class="stats">
+        <div class="stat">Total users<div id="totalUsers" class="number">—</div></div>
+        <div class="stat">Online users<div id="onlineUsers" class="number">—</div></div>
+        <div class="stat">New today<div id="newToday" class="number">—</div></div>
+      </div>
+
+      <div class="panel" style="margin-top:20px">
+        <h2>Registered Users</h2>
+        <p id="userMessage" class="muted">Loading users...</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Email</th>
+                <th>Status</th>
+                <th>Signup date</th>
+              </tr>
+            </thead>
+            <tbody id="usersTable"></tbody>
+          </table>
+        </div>
+        <p>
+          <button id="previousBtn">Previous</button>
+          <span id="pageInfo">Page 1</span>
+          <button id="nextBtn">Next</button>
+        </p>
+      </div>
+    </section>
+  </div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>
