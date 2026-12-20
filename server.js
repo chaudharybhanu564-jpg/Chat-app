@@ -5,6 +5,7 @@ const path = require("path");
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const { Server } = require("socket.io");
 
 const app = express();
@@ -20,6 +21,9 @@ const JWT_SECRET = process.env.JWT_SECRET;
 const BREVO_API_KEY = process.env.BREVO_API_KEY;
 const BREVO_SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL;
 const BREVO_SENDER_NAME = process.env.BREVO_SENDER_NAME || "ChatApp";
+
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
 if (!MONGODB_URI || !JWT_SECRET) {
   console.error("MONGODB_URI or JWT_SECRET missing");
@@ -79,7 +83,11 @@ const PendingRegistration = mongoose.model("PendingRegistration", pendingSchema)
 const requestSchema = new mongoose.Schema({
   sender: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
   receiver: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-  status: { type: String, enum: ["pending", "accepted", "rejected"], default: "pending" }
+  status: {
+    type: String,
+    enum: ["pending", "accepted", "rejected"],
+    default: "pending"
+  }
 }, { timestamps: true });
 
 requestSchema.index({ sender: 1, receiver: 1 }, { unique: true });
@@ -119,10 +127,32 @@ function auth(req, res, next) {
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
+
+    if (!decoded.id || decoded.role === "admin") {
+      return res.status(401).json({ error: "Please login again" });
+    }
+
     req.userId = decoded.id;
     next();
   } catch {
     return res.status(401).json({ error: "Please login again" });
+  }
+}
+
+function adminAuth(req, res, next) {
+  const header = req.headers.authorization || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+
+    if (decoded.role !== "admin") {
+      return res.status(403).json({ error: "Admin access required" });
+    }
+
+    next();
+  } catch {
+    return res.status(401).json({ error: "Admin login required" });
   }
 }
 
@@ -161,6 +191,103 @@ async function sendOTP(email, otp, username) {
   }
 }
 
+/* ADMIN LOGIN */
+
+app.post("/api/admin/login", (req, res) => {
+  const username = String(req.body.username || "");
+  const password = String(req.body.password || "");
+
+  if (!ADMIN_USERNAME || !ADMIN_PASSWORD) {
+    return res.status(503).json({
+      error: "Admin login is not configured"
+    });
+  }
+
+  const suppliedUsername = Buffer.from(username);
+  const expectedUsername = Buffer.from(ADMIN_USERNAME);
+  const suppliedPassword = Buffer.from(password);
+  const expectedPassword = Buffer.from(ADMIN_PASSWORD);
+
+  const usernameCorrect =
+    suppliedUsername.length === expectedUsername.length &&
+    crypto.timingSafeEqual(suppliedUsername, expectedUsername);
+
+  const passwordCorrect =
+    suppliedPassword.length === expectedPassword.length &&
+    crypto.timingSafeEqual(suppliedPassword, expectedPassword);
+
+  if (!usernameCorrect || !passwordCorrect) {
+    return res.status(401).json({ error: "Invalid admin credentials" });
+  }
+
+  const token = jwt.sign(
+    { role: "admin" },
+    JWT_SECRET,
+    { expiresIn: "8h" }
+  );
+
+  res.json({ success: true, token });
+});
+
+/* ADMIN DASHBOARD STATS */
+
+app.get("/api/admin/stats", adminAuth, async (req, res) => {
+  try {
+    const totalUsers = await User.countDocuments();
+    const onlineUsers = await User.countDocuments({ online: true });
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const newToday = await User.countDocuments({
+      createdAt: { $gte: today }
+    });
+
+    res.json({
+      totalUsers,
+      onlineUsers,
+      newToday
+    });
+  } catch (error) {
+    console.error("Admin stats error:", error);
+    res.status(500).json({ error: "Could not load statistics" });
+  }
+});
+
+/* ADMIN USER LIST */
+
+app.get("/api/admin/users", adminAuth, async (req, res) => {
+  try {
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = 30;
+
+    const users = await User.find()
+      .select("username name email online lastSeen createdAt")
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit);
+
+    const total = await User.countDocuments();
+
+    res.json({
+      users: users.map(user => ({
+        id: user._id,
+        username: user.username || user.name || "",
+        email: user.email,
+        online: user.online,
+        lastSeen: user.lastSeen,
+        createdAt: user.createdAt
+      })),
+      total,
+      page,
+      pages: Math.ceil(total / limit)
+    });
+  } catch (error) {
+    console.error("Admin users error:", error);
+    res.status(500).json({ error: "Could not load users" });
+  }
+});
+
 /* REGISTER */
 
 app.post("/api/register", async (req, res) => {
@@ -181,7 +308,9 @@ app.post("/api/register", async (req, res) => {
     }
 
     if (!password || String(password).length < 6) {
-      return res.status(400).json({ error: "Password must be at least 6 characters" });
+      return res.status(400).json({
+        error: "Password must be at least 6 characters"
+      });
     }
 
     const existing = await User.findOne({
@@ -198,8 +327,13 @@ app.post("/api/register", async (req, res) => {
 
     const previous = await PendingRegistration.findOne({ email });
 
-    if (previous && Date.now() - new Date(previous.lastSentAt).getTime() < 60000) {
-      return res.status(429).json({ error: "Please wait 60 seconds before requesting another OTP" });
+    if (
+      previous &&
+      Date.now() - new Date(previous.lastSentAt).getTime() < 60000
+    ) {
+      return res.status(429).json({
+        error: "Please wait 60 seconds before requesting another OTP"
+      });
     }
 
     const otp = String(Math.floor(100000 + Math.random() * 900000));
@@ -226,7 +360,9 @@ app.post("/api/register", async (req, res) => {
     res.json({ success: true, message: "OTP sent to your email" });
   } catch (error) {
     console.error("Register error:", error);
-    res.status(500).json({ error: "Registration failed. Please try again." });
+    res.status(500).json({
+      error: "Registration failed. Please try again."
+    });
   }
 });
 
@@ -240,11 +376,15 @@ app.post("/api/verify-otp", async (req, res) => {
     const pending = await PendingRegistration.findOne({ email });
 
     if (!pending || pending.expiresAt < new Date()) {
-      return res.status(400).json({ error: "OTP expired. Please register again." });
+      return res.status(400).json({
+        error: "OTP expired. Please register again."
+      });
     }
 
     if (pending.attempts >= 5) {
-      return res.status(429).json({ error: "Too many attempts. Please register again." });
+      return res.status(429).json({
+        error: "Too many attempts. Please register again."
+      });
     }
 
     const correct = await bcrypt.compare(otp, pending.otpHash);
@@ -287,7 +427,9 @@ app.post("/api/resend-otp", async (req, res) => {
     }
 
     if (Date.now() - new Date(pending.lastSentAt).getTime() < 60000) {
-      return res.status(429).json({ error: "Please wait 60 seconds before resending" });
+      return res.status(429).json({
+        error: "Please wait 60 seconds before resending"
+      });
     }
 
     const otp = String(Math.floor(100000 + Math.random() * 900000));
@@ -324,7 +466,9 @@ app.post("/api/login", async (req, res) => {
     });
 
     if (!user || !(await bcrypt.compare(password || "", user.password))) {
-      return res.status(401).json({ error: "Incorrect username/email or password" });
+      return res.status(401).json({
+        error: "Incorrect username/email or password"
+      });
     }
 
     res.json({
@@ -354,15 +498,22 @@ app.get("/api/me", auth, async (req, res) => {
 
 app.put("/api/profile", auth, async (req, res) => {
   try {
-    const username = String(req.body.username || req.body.name || "").trim().toLowerCase();
+    const username = String(
+      req.body.username || req.body.name || ""
+    ).trim().toLowerCase();
+
     const bio = String(req.body.bio || "").trim();
 
     if (!validUsername(username)) {
-      return res.status(400).json({ error: "Invalid username. Use 3-20 letters, numbers or underscore." });
+      return res.status(400).json({
+        error: "Invalid username. Use 3-20 letters, numbers or underscore."
+      });
     }
 
     if (bio.length > 200) {
-      return res.status(400).json({ error: "Bio cannot exceed 200 characters" });
+      return res.status(400).json({
+        error: "Bio cannot exceed 200 characters"
+      });
     }
 
     const existing = await User.findOne({
@@ -426,17 +577,24 @@ app.put("/api/profile/password", auth, async (req, res) => {
     const user = await User.findById(req.userId);
 
     if (!user || !(await bcrypt.compare(currentPassword || "", user.password))) {
-      return res.status(400).json({ error: "Current password is incorrect" });
+      return res.status(400).json({
+        error: "Current password is incorrect"
+      });
     }
 
     if (!newPassword || newPassword.length < 6) {
-      return res.status(400).json({ error: "New password must be at least 6 characters" });
+      return res.status(400).json({
+        error: "New password must be at least 6 characters"
+      });
     }
 
     user.password = await bcrypt.hash(newPassword, 12);
     await user.save();
 
-    res.json({ success: true, message: "Password changed successfully" });
+    res.json({
+      success: true,
+      message: "Password changed successfully"
+    });
   } catch (error) {
     res.status(500).json({ error: "Could not change password" });
   }
@@ -578,7 +736,9 @@ app.put("/api/contacts/request/:requestId", auth, async (req, res) => {
       status: "pending"
     });
 
-    if (!request) return res.status(404).json({ error: "Request not found" });
+    if (!request) {
+      return res.status(404).json({ error: "Request not found" });
+    }
 
     request.status = action === "accept" ? "accepted" : "rejected";
     await request.save();
@@ -610,7 +770,9 @@ app.get("/api/messages/:userId", auth, async (req, res) => {
     const otherId = req.params.userId;
 
     if (!(await areContacts(req.userId, otherId))) {
-      return res.status(403).json({ error: "You are not connected with this user" });
+      return res.status(403).json({
+        error: "You are not connected with this user"
+      });
     }
 
     const messages = await Message.find({
@@ -646,6 +808,11 @@ io.use((socket, next) => {
   try {
     const token = socket.handshake.auth?.token;
     const decoded = jwt.verify(token, JWT_SECRET);
+
+    if (!decoded.id || decoded.role === "admin") {
+      return next(new Error("Authentication failed"));
+    }
+
     socket.userId = decoded.id;
     next();
   } catch {
