@@ -1,8 +1,11 @@
-
+ 
 let token = sessionStorage.getItem("chat_token");
 let me = JSON.parse(sessionStorage.getItem("chat_user") || "null");
 
-let socket = null, current = null, users = [];
+let socket = null;
+let current = null;
+let users = [];
+let searchTimer = null;
 let typingTimer = null;
 let signup = false;
 let pendingEmail = "";
@@ -14,11 +17,25 @@ const app = $("app");
 const authBtn = $("authBtn");
 const sw = $("switch");
 
+function authHeaders() {
+  return { Authorization: "Bearer " + token };
+}
+
+function displayName(user) {
+  return user?.username || user?.name || "User";
+}
+
 function showApp() {
   auth.classList.add("hidden");
   app.classList.remove("hidden");
+
+  if (me) {
+    $("myAvatar").textContent = displayName(me)[0].toUpperCase();
+  }
+
   connect();
   loadUsers();
+  loadRequests();
 }
 
 function showAuth() {
@@ -33,15 +50,23 @@ function setMode(nextMode = !signup) {
   signup = nextMode;
 
   auth.classList.toggle("signup", signup);
+
   $("authTitle").textContent = signup ? "Create account" : "Welcome back";
   $("authSub").textContent = signup
     ? "Create your ChatApp account"
     : "Login to continue chatting";
 
+  $("username").classList.toggle("hidden", !signup);
+  $("email").classList.toggle("hidden", !signup);
+  $("identifier").classList.toggle("hidden", signup);
+
+  $("username").required = signup;
+  $("email").required = signup;
+
   authBtn.textContent = signup ? "Sign up" : "Login";
 
   sw.innerHTML = signup
-    ? 'Already have an account? <b>Login</b>'
+    ? "Already have an account? <b>Login</b>"
     : "Don't have an account? <b>Sign up</b>";
 }
 
@@ -50,12 +75,12 @@ setMode(false);
 sw.onclick = () => {
   $("otpSection").classList.add("hidden");
   $("authFields").classList.remove("hidden");
-  $("error").textContent = "";
+  showError("");
   setMode();
 };
 
 function showError(message) {
-  $("error").textContent = message || "Something went wrong.";
+  $("error").textContent = message || "";
 }
 
 function saveLogin(data) {
@@ -72,14 +97,28 @@ function saveLogin(data) {
 }
 
 authBtn.onclick = async () => {
-  const body = {
-    name: $("name").value.trim(),
-    email: $("email").value.trim(),
-    password: $("password").value
-  };
+  const username = $("username").value.trim().toLowerCase();
+  const email = $("email").value.trim().toLowerCase();
+  const password = $("password").value;
+  const identifier = $("identifier").value.trim().toLowerCase();
 
-  if (!body.email || !body.password || (signup && !body.name)) {
-    showError("Please fill in all required fields.");
+  if (signup && (!username || !email || !password)) {
+    showError("Please fill in all fields.");
+    return;
+  }
+
+  if (!signup && (!identifier || !password)) {
+    showError("Enter your username/email and password.");
+    return;
+  }
+
+  if (signup && !/^[a-z0-9_]{3,20}$/.test(username)) {
+    showError("Username must be 3-20 characters (letters, numbers, underscore).");
+    return;
+  }
+
+  if (password.length < 6) {
+    showError("Password must be at least 6 characters.");
     return;
   }
 
@@ -87,11 +126,18 @@ authBtn.onclick = async () => {
   showError("");
 
   try {
-    const response = await fetch(signup ? "/api/register" : "/api/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
+    const body = signup
+      ? { username, email, password }
+      : { identifier, password };
+
+    const response = await fetch(
+      signup ? "/api/register" : "/api/login",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }
+    );
 
     const data = await response.json();
 
@@ -101,7 +147,7 @@ authBtn.onclick = async () => {
     }
 
     if (signup) {
-      pendingEmail = body.email;
+      pendingEmail = email;
 
       $("otpEmailNote").textContent =
         "We sent a verification code to " + pendingEmail;
@@ -109,7 +155,6 @@ authBtn.onclick = async () => {
       $("authFields").classList.add("hidden");
       $("otpSection").classList.remove("hidden");
       $("otpInput").value = "";
-      $("error").textContent = "";
 
       return;
     }
@@ -140,10 +185,7 @@ $("verifyOtpBtn").onclick = async () => {
     const response = await fetch("/api/verify-otp", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email: pendingEmail,
-        otp
-      })
+      body: JSON.stringify({ email: pendingEmail, otp })
     });
 
     const data = await response.json();
@@ -155,7 +197,7 @@ $("verifyOtpBtn").onclick = async () => {
 
     saveLogin(data);
 
-  } catch (error) {
+  } catch {
     showError("Network error. Please try again.");
   } finally {
     $("verifyOtpBtn").disabled = false;
@@ -182,14 +224,13 @@ $("resendOtpBtn").onclick = async () => {
 
     const data = await response.json();
 
-    if (!response.ok) {
-      showError(data.error || "Could not resend OTP.");
-      return;
-    }
+    showError(
+      response.ok
+        ? data.message || "New OTP sent."
+        : data.error || "Could not resend OTP."
+    );
 
-    showError(data.message || "A new OTP has been sent.");
-
-  } catch (error) {
+  } catch {
     showError("Network error. Please try again.");
   } finally {
     $("resendOtpBtn").disabled = false;
@@ -201,51 +242,215 @@ $("resendOtpBtn").onclick = async () => {
 $("backToSignupBtn").onclick = () => {
   $("otpSection").classList.add("hidden");
   $("authFields").classList.remove("hidden");
-  $("error").textContent = "";
   $("otpInput").value = "";
+  showError("");
   setMode(true);
 };
 
-$("logout").onclick = () => {
+/* LOGOUT */
+
+function logout() {
   sessionStorage.removeItem("chat_token");
   sessionStorage.removeItem("chat_user");
 
   if (socket) socket.disconnect();
 
   location.reload();
-};
+}
 
-// Old mobile back button removed
+$("logout").onclick = logout;
+$("accountLogoutBtn")?.addEventListener("click", logout);
+
+/* LOAD CONTACTS */
 
 async function loadUsers() {
-  const r = await fetch("/api/users", {
-    headers: { Authorization: "Bearer " + token }
-  });
+  try {
+    const response = await fetch("/api/users", {
+      headers: authHeaders()
+    });
 
-  users = await r.json();
-  renderUsers(users);
+    if (!response.ok) return;
+
+    users = await response.json();
+
+    users = users.map(u => ({
+      ...u,
+      _id: u._id || u.id,
+      username: u.username || u.name || "User",
+      name: u.username || u.name || "User"
+    }));
+
+    renderUsers(users);
+
+  } catch (error) {
+    console.error("Contacts error:", error);
+  }
 }
+
+/* RENDER CONTACTS */
 
 function renderUsers(list) {
   $("users").innerHTML = list.map(u => `
-    <div class="user ${current && current._id === u._id ? "active" : ""}" data-id="${u._id}">
-      <div class="avatar">${escapeHtml(u.name[0].toUpperCase())}</div>
+    <div class="user ${current && String(current._id) === String(u._id) ? "active" : ""}"
+         data-id="${escapeHtml(String(u._id))}">
+      <div class="avatar">${escapeHtml(displayName(u)[0].toUpperCase())}</div>
       <div class="uinfo">
-        <b>${escapeHtml(u.name)}</b>
+        <b>${escapeHtml(displayName(u))}</b>
         <small>${u.online ? '<span class="dot"></span>online' : 'offline'}</small>
       </div>
     </div>
   `).join("");
 
-  document.querySelectorAll(".user").forEach(x => {
-    x.onclick = () => openChat(x.dataset.id);
+  document.querySelectorAll("#users .user").forEach(element => {
+    element.onclick = () => openChat(element.dataset.id);
   });
 }
 
-$("search").oninput = e => {
-  let q = e.target.value.toLowerCase();
-  renderUsers(users.filter(u => u.name.toLowerCase().includes(q)));
+/* SEARCH USERS */
+
+$("search").oninput = () => {
+  clearTimeout(searchTimer);
+
+  const q = $("search").value.trim();
+
+  if (!q) {
+    $("searchResults").innerHTML = "";
+    return;
+  }
+
+  searchTimer = setTimeout(() => searchUsers(q), 300);
 };
+
+async function searchUsers(q) {
+  try {
+    const response = await fetch(
+      "/api/users/search?q=" + encodeURIComponent(q),
+      { headers: authHeaders() }
+    );
+
+    const results = await response.json();
+
+    if (!response.ok) {
+      $("searchResults").textContent = results.error || "Search failed";
+      return;
+    }
+
+    $("searchResults").innerHTML = results.map(u => `
+      <div class="user searchUser">
+        <div class="avatar">${escapeHtml(displayName(u)[0].toUpperCase())}</div>
+        <div class="uinfo">
+          <b>${escapeHtml(displayName(u))}</b>
+          <small>${escapeHtml(u.email || "")}</small>
+        </div>
+        <button class="addContactBtn" data-id="${escapeHtml(String(u.id))}">
+          Add
+        </button>
+      </div>
+    `).join("");
+
+    if (!results.length) {
+      $("searchResults").innerHTML = "<p>No users found.</p>";
+    }
+
+    document.querySelectorAll(".addContactBtn").forEach(button => {
+      button.onclick = () => sendContactRequest(button.dataset.id, button);
+    });
+
+  } catch {
+    $("searchResults").textContent = "Search failed. Try again.";
+  }
+}
+
+/* SEND CONTACT REQUEST */
+
+async function sendContactRequest(id, button) {
+  button.disabled = true;
+
+  try {
+    const response = await fetch("/api/contacts/request/" + id, {
+      method: "POST",
+      headers: authHeaders()
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      alert(data.error || "Could not send request.");
+      button.disabled = false;
+      return;
+    }
+
+    button.textContent = "Sent";
+    alert("Contact request sent!");
+
+  } catch {
+    button.disabled = false;
+    alert("Network error.");
+  }
+}
+
+/* LOAD INCOMING REQUESTS */
+
+async function loadRequests() {
+  try {
+    const response = await fetch("/api/contacts/requests", {
+      headers: authHeaders()
+    });
+
+    if (!response.ok) return;
+
+    const requests = await response.json();
+
+    $("requests").innerHTML = requests.map(r => `
+      <div class="user">
+        <div class="uinfo">
+          <b>${escapeHtml(r.sender.username || r.sender.name || "User")}</b>
+        </div>
+        <button class="acceptRequest" data-id="${escapeHtml(String(r.id))}">Accept</button>
+        <button class="rejectRequest" data-id="${escapeHtml(String(r.id))}">Reject</button>
+      </div>
+    `).join("");
+
+    document.querySelectorAll(".acceptRequest").forEach(button => {
+      button.onclick = () => updateRequest(button.dataset.id, "accept");
+    });
+
+    document.querySelectorAll(".rejectRequest").forEach(button => {
+      button.onclick = () => updateRequest(button.dataset.id, "reject");
+    });
+
+  } catch (error) {
+    console.error("Request loading error:", error);
+  }
+}
+
+async function updateRequest(id, action) {
+  try {
+    const response = await fetch("/api/contacts/request/" + id, {
+      method: "PUT",
+      headers: {
+        ...authHeaders(),
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ action })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      alert(data.error || "Request update failed.");
+      return;
+    }
+
+    await loadRequests();
+    await loadUsers();
+
+  } catch {
+    alert("Network error.");
+  }
+}
+
+/* OPEN CHAT */
 
 async function openChat(id) {
   current = users.find(u => String(u._id) === String(id));
@@ -253,9 +458,10 @@ async function openChat(id) {
 
   renderUsers(users);
 
-  $("chatName").textContent = current.name;
-  $("chatAvatar").textContent = current.name[0].toUpperCase();
+  $("chatName").textContent = displayName(current);
+  $("chatAvatar").textContent = displayName(current)[0].toUpperCase();
   $("chatStatus").textContent = current.online ? "online" : "offline";
+
   $("message").disabled = false;
   $("send").disabled = false;
   $("messages").innerHTML = "";
@@ -265,35 +471,57 @@ async function openChat(id) {
     $("app").querySelector(".chat").classList.add("mobile-show");
   }
 
-  const r = await fetch("/api/messages/" + id, {
-    headers: { Authorization: "Bearer " + token }
-  });
+  try {
+    const response = await fetch("/api/messages/" + id, {
+      headers: authHeaders()
+    });
 
-  (await r.json()).forEach(addMessage);
-  scroll();
+    const data = await response.json();
+
+    if (!response.ok) {
+      $("messages").textContent = data.error || "Could not load messages.";
+      return;
+    }
+
+    $("messages").innerHTML = "";
+    data.forEach(addMessage);
+    scroll();
+
+  } catch {
+    $("messages").textContent = "Network error loading messages.";
+  }
 }
 
+/* MOBILE BACK */
+
+$("mobileBackBtn").onclick = () => {
+  $("app").querySelector(".sidebar").classList.remove("mobile-hide");
+  $("app").querySelector(".chat").classList.remove("mobile-show");
+};
+
+/* MESSAGES */
+
 function addMessage(m) {
-  let div = document.createElement("div");
+  const div = document.createElement("div");
 
   div.className = "bubble " +
     (String(m.sender) === String(me.id) ? "out" : "in");
 
-  let t = new Date(m.createdAt).toLocaleTimeString([], {
+  const time = new Date(m.createdAt).toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit"
   });
 
   div.innerHTML = escapeHtml(m.text) +
-    `<small>${t} ${String(m.sender) === String(me.id) ? "✓✓" : ""}</small>`;
+    `<small>${time} ${String(m.sender) === String(me.id) ? "✓✓" : ""}</small>`;
 
   $("messages").appendChild(div);
 }
 
-$("form").onsubmit = e => {
-  e.preventDefault();
+$("form").onsubmit = event => {
+  event.preventDefault();
 
-  let text = $("message").value.trim();
+  const text = $("message").value.trim();
 
   if (!text || !current || !socket) return;
 
@@ -328,31 +556,33 @@ $("message").oninput = () => {
   }, 700);
 };
 
+/* SOCKET CONNECTION */
+
 function connect() {
   if (socket) socket.disconnect();
 
   socket = io({ auth: { token } });
 
-  socket.on("message", m => {
+  socket.on("message", message => {
     if (
       current &&
-      (String(m.sender) === String(current._id) ||
-       String(m.receiver) === String(current._id))
+      (String(message.sender) === String(current._id) ||
+       String(message.receiver) === String(current._id))
     ) {
-      addMessage(m);
+      addMessage(message);
       scroll();
     }
   });
 
-  socket.on("presence", p => {
-    let u = users.find(x => String(x._id) === String(p.userId));
+  socket.on("presence", presence => {
+    const user = users.find(u => String(u._id) === String(presence.userId));
 
-    if (u) {
-      u.online = p.online;
+    if (user) {
+      user.online = presence.online;
       renderUsers(users);
 
-      if (current && String(current._id) === String(p.userId)) {
-        $("chatStatus").textContent = p.online ? "online" : "offline";
+      if (current && String(current._id) === String(presence.userId)) {
+        $("chatStatus").textContent = presence.online ? "online" : "offline";
       }
     }
   });
@@ -370,13 +600,13 @@ function scroll() {
   $("messages").scrollTop = $("messages").scrollHeight;
 }
 
-function escapeHtml(s) {
-  let d = document.createElement("div");
-  d.textContent = s;
-  return d.innerHTML;
+function escapeHtml(value) {
+  const div = document.createElement("div");
+  div.textContent = String(value ?? "");
+  return div.innerHTML;
 }
 
-/* ===== CHATAPP EXTRA FEATURES ===== */
+/* EXTRA FEATURES */
 
 function openFeaturePanel(id) {
   const panel = $(id);
@@ -388,71 +618,34 @@ function closeFeaturePanel(id) {
   if (panel) panel.classList.add("hidden");
 }
 
-/* Profile */
+/* PROFILE */
 
 $("profileBtn").onclick = () => {
   if (me) {
-    $("profileName").textContent = me.name || "My Profile";
+    const username = displayName(me);
+
+    $("profileName").textContent = username;
     $("profileEmail").textContent = me.email || "";
-    $("myAvatar").textContent = (me.name || "M")[0].toUpperCase();
-    $("profileAvatar").textContent = (me.name || "M")[0].toUpperCase();
+    $("myAvatar").textContent = username[0].toUpperCase();
+    $("profileAvatar").textContent = username[0].toUpperCase();
     $("profileAbout").textContent = me.bio || "";
   }
 
   openFeaturePanel("profilePanel");
 };
 
-/* Settings */
+/* SETTINGS */
 
-$("settingsBtn").onclick = () => {
-  openFeaturePanel("settingsPanel");
-};
+$("settingsBtn").onclick = () => openFeaturePanel("settingsPanel");
 
-/* Voice Control */
+/* VOICE CONTROL */
 
 $("voiceControlBtn")?.addEventListener("click", () => {
   openFeaturePanel("voiceControlPanel");
 });
 
-$("startVoiceBtn")?.addEventListener("click", () => {
-  if (!("webkitSpeechRecognition" in window) && !("SpeechRecognition" in window)) {
-    alert("Voice recognition is not supported in this browser.");
-    return;
-  }
-
-  const SpeechRecognition =
-    window.SpeechRecognition || window.webkitSpeechRecognition;
-
-  const recognition = new SpeechRecognition();
-
-  recognition.lang = "en-US";
-  recognition.continuous = false;
-  recognition.interimResults = false;
-
-  recognition.onstart = () => {
-    alert("🎙️ Listening...");
-  };
-
-  recognition.onresult = event => {
-    const command = event.results[0][0].transcript.toLowerCase().trim();
-
-    if (command.includes("close") || command.includes("exit")) {
-      window.location.href = "about:blank";
-    } else {
-      alert("You said: " + command);
-    }
-  };
-
-  recognition.onerror = () => {
-    alert("Voice recognition failed. Please try again.");
-  };
-
-  recognition.start();
-});
-
-/* Voice Control ON/OFF */
-
 let voiceEnabled = false;
+let recognition = null;
 
 $("voiceToggleBtn")?.addEventListener("click", () => {
   voiceEnabled = !voiceEnabled;
@@ -466,8 +659,6 @@ $("voiceToggleBtn")?.addEventListener("click", () => {
     : "Voice Control is OFF";
 });
 
-/* Save Voice Command */
-
 $("saveVoiceCommandBtn")?.addEventListener("click", () => {
   const command = $("voiceCommandInput").value.trim();
 
@@ -477,17 +668,22 @@ $("saveVoiceCommandBtn")?.addEventListener("click", () => {
   }
 
   sessionStorage.setItem("voice_command", command.toLowerCase());
-
-  $("voiceStatus").textContent = 'Command saved: "' + command + '"';
-
-  alert("Voice command saved successfully!");
+  $("voiceStatus").textContent = "Command saved: " + command;
+  alert("Voice command saved!");
 });
 
-/* Voice Recognition */
+$("startVoiceBtn")?.addEventListener("click", () => {
+  if (!voiceEnabled) {
+    alert("Please turn Voice Control ON first.");
+    return;
+  }
 
-let recognition = null;
+  if (!("webkitSpeechRecognition" in window) &&
+      !("SpeechRecognition" in window)) {
+    alert("Voice recognition is not supported in this browser.");
+    return;
+  }
 
-if ("webkitSpeechRecognition" in window || "SpeechRecognition" in window) {
   const SpeechRecognition =
     window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -496,74 +692,66 @@ if ("webkitSpeechRecognition" in window || "SpeechRecognition" in window) {
   recognition.continuous = false;
   recognition.interimResults = false;
 
+  recognition.onstart = () => {
+    $("voiceStatus").textContent = "Listening...";
+  };
+
   recognition.onresult = event => {
-    const spokenText = event.results[0][0].transcript.trim().toLowerCase();
+    const spoken = event.results[0][0].transcript.toLowerCase().trim();
+    const saved = sessionStorage.getItem("voice_command") || "";
 
-    const savedCommand =
-      sessionStorage.getItem("voice_command")?.trim().toLowerCase();
-
-    if (savedCommand && spokenText.includes(savedCommand)) {
+    if (saved && spoken.includes(saved)) {
       alert("Voice command detected!");
+    } else {
+      $("voiceStatus").textContent = "You said: " + spoken;
     }
   };
 
   recognition.onerror = () => {
     $("voiceStatus").textContent = "Microphone error. Try again.";
   };
-}
 
-/* Status */
-
-$("statusBtn").onclick = () => {
-  openFeaturePanel("statusPanel");
-};
-
-/* Entertainment */
-
-$("entertainmentBtn").onclick = () => {
-  openFeaturePanel("entertainmentPanel");
-};
-
-/* Close buttons */
-
-document.querySelectorAll("[data-close]").forEach(button => {
-  button.onclick = () => {
-    closeFeaturePanel(button.dataset.close);
-  };
+  recognition.start();
 });
 
-/* Account */
+/* STATUS */
+
+$("statusBtn").onclick = () => openFeaturePanel("statusPanel");
+
+$("entertainmentBtn").onclick = () =>
+  openFeaturePanel("entertainmentPanel");
+
+/* CLOSE PANELS */
+
+document.querySelectorAll("[data-close]").forEach(button => {
+  button.onclick = () => closeFeaturePanel(button.dataset.close);
+});
+
+/* ACCOUNT */
 
 $("accountBtn")?.addEventListener("click", () => {
   openFeaturePanel("accountPanel");
 });
 
-/* Edit Profile from Profile */
+/* EDIT PROFILE */
 
-$("editProfileBtn")?.addEventListener("click", () => {
-  $("profileNameInput").value = me?.name || "";
+function openEditProfile() {
+  $("profileNameInput").value = displayName(me);
   $("profileBioInput").value = me?.bio || "";
-
   openFeaturePanel("editProfilePanel");
-});
+}
 
-/* Edit Profile from Account */
+$("editProfileBtn")?.addEventListener("click", openEditProfile);
+$("accountEditProfileBtn")?.addEventListener("click", openEditProfile);
 
-$("accountEditProfileBtn")?.addEventListener("click", () => {
-  $("profileNameInput").value = me?.name || "";
-  $("profileBioInput").value = me?.bio || "";
-
-  openFeaturePanel("editProfilePanel");
-});
-
-/* Save Profile */
+/* SAVE PROFILE */
 
 $("saveProfileBtn")?.addEventListener("click", async () => {
-  const name = $("profileNameInput").value.trim();
+  const username = $("profileNameInput").value.trim().toLowerCase();
   const bio = $("profileBioInput").value.trim();
 
-  if (!name) {
-    alert("Please enter your name.");
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+    alert("Username must be 3-20 characters using letters, numbers or underscore.");
     return;
   }
 
@@ -576,10 +764,10 @@ $("saveProfileBtn")?.addEventListener("click", async () => {
     const response = await fetch("/api/profile", {
       method: "PUT",
       headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + token
+        ...authHeaders(),
+        "Content-Type": "application/json"
       },
-      body: JSON.stringify({ name, bio })
+      body: JSON.stringify({ username, bio })
     });
 
     const data = await response.json();
@@ -589,36 +777,32 @@ $("saveProfileBtn")?.addEventListener("click", async () => {
       return;
     }
 
-    me = data.user;
-
+    me = data;
     sessionStorage.setItem("chat_user", JSON.stringify(me));
 
-    $("profileName").textContent = me.name;
+    $("profileName").textContent = displayName(me);
     $("profileEmail").textContent = me.email;
     $("profileAbout").textContent = me.bio;
-
-    $("myAvatar").textContent = me.name[0].toUpperCase();
-    $("profileAvatar").textContent = me.name[0].toUpperCase();
+    $("myAvatar").textContent = displayName(me)[0].toUpperCase();
+    $("profileAvatar").textContent = displayName(me)[0].toUpperCase();
 
     closeFeaturePanel("editProfilePanel");
-
     alert("Profile saved successfully!");
 
-  } catch (error) {
-    alert("Something went wrong. Please try again.");
+  } catch {
+    alert("Network error. Please try again.");
   }
 });
 
-/* Change Email */
+/* CHANGE EMAIL */
 
 $("changeEmailBtn")?.addEventListener("click", async () => {
   const newEmail = prompt("Enter your new email:");
-
   if (!newEmail) return;
 
-  const email = newEmail.trim();
+  const email = newEmail.trim().toLowerCase();
 
-  if (!email.includes("@")) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     alert("Please enter a valid email.");
     return;
   }
@@ -627,8 +811,8 @@ $("changeEmailBtn")?.addEventListener("click", async () => {
     const response = await fetch("/api/profile/email", {
       method: "PUT",
       headers: {
-        "Content-Type": "application/json",
-        "Authorization": "Bearer " + token
+        ...authHeaders(),
+        "Content-Type": "application/json"
       },
       body: JSON.stringify({ email })
     });
@@ -640,78 +824,69 @@ $("changeEmailBtn")?.addEventListener("click", async () => {
       return;
     }
 
-    me = data.user;
-
+    me = data;
     sessionStorage.setItem("chat_user", JSON.stringify(me));
-
     $("profileEmail").textContent = me.email;
 
     alert("Email changed successfully!");
 
-  } catch (error) {
-    alert("Something went wrong. Please try again.");
+  } catch {
+    alert("Network error. Please try again.");
   }
 });
 
-/* Change Password */
+/* CHANGE PASSWORD */
 
-document.querySelectorAll(".accountContent .panelAction").forEach(button => {
-  if (button.textContent.includes("Change Password")) {
-    button.addEventListener("click", async () => {
-      const currentPassword = prompt("Enter your current password:");
-      if (!currentPassword) return;
+$("changePasswordBtn")?.addEventListener("click", async () => {
+  const currentPassword = prompt("Enter your current password:");
+  if (!currentPassword) return;
 
-      const newPassword = prompt("Enter your new password (minimum 6 characters):");
-      if (!newPassword) return;
+  const newPassword = prompt("Enter your new password (minimum 6 characters):");
+  if (!newPassword) return;
 
-      if (newPassword.length < 6) {
-        alert("New password must be at least 6 characters.");
-        return;
-      }
+  if (newPassword.length < 6) {
+    alert("New password must be at least 6 characters.");
+    return;
+  }
 
-      const confirmPassword = prompt("Confirm your new password:");
+  const confirmPassword = prompt("Confirm your new password:");
 
-      if (confirmPassword !== newPassword) {
-        alert("Passwords do not match.");
-        return;
-      }
+  if (confirmPassword !== newPassword) {
+    alert("Passwords do not match.");
+    return;
+  }
 
-      try {
-        const response = await fetch("/api/profile/password", {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": "Bearer " + token
-          },
-          body: JSON.stringify({
-            currentPassword,
-            newPassword
-          })
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          alert(data.error || "Password change failed.");
-          return;
-        }
-
-        alert("Password changed successfully!");
-
-      } catch (error) {
-        alert("Network error. Please try again.");
-      }
+  try {
+    const response = await fetch("/api/profile/password", {
+      method: "PUT",
+      headers: {
+        ...authHeaders(),
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ currentPassword, newPassword })
     });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      alert(data.error || "Password change failed.");
+      return;
+    }
+
+    alert("Password changed successfully!");
+
+  } catch {
+    alert("Network error. Please try again.");
   }
 });
 
-/* Status */
+/* STATUS PLACEHOLDER */
 
 document.querySelector(".statusAdd")?.addEventListener("click", () => {
   alert("Status creation will be added next.");
 });
 
-/* Entertainment */
+/* ENTERTAINMENT PLACEHOLDER */
 
 document.querySelectorAll(".entCard").forEach(card => {
   card.addEventListener("click", () => {
