@@ -893,3 +893,23 @@ document.querySelectorAll(".entCard").forEach(card => {
     alert("Entertainment section will be added next.");
   });
 });
+
+/* CHAT CALL BUTTON CHECK */
+
+$("voiceCallBtn")?.addEventListener("click", () => {
+  if (!current) {
+    alert("Please select a contact first.");
+    return;
+  }
+
+  alert("Voice calling setup is coming next!");
+});
+
+$("videoCallBtn")?.addEventListener("click", () => {
+  if (!current) {
+    alert("Please select a contact first.");
+    return;
+  }
+
+  alert("Video calling setup is coming next!");
+});
