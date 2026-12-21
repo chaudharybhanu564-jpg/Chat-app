@@ -950,6 +950,21 @@ socket.on("call:request", async (data) => {
     console.error("Call request error:", error);
   }
 });
+   
+   /* ACCEPT CALL */
+
+socket.on("call:accept", (data) => {
+  const callId = String(data?.callId || "");
+  const call = activeCalls.get(callId);
+
+  if (!call || call.receiverId !== userId || call.status !== "ringing") return;
+
+  call.status = "accepted";
+
+  io.to(call.callerSocketId).emit("call:accepted", {
+    callId
+  });
+});
 
   socket.on("disconnect", async () => {
     if (onlineUsers.get(userId) === socket.id) {
