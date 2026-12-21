@@ -271,7 +271,7 @@ app.get("/api/admin/users", adminAuth, async (req, res) => {
 
     res.json({
       users: users.map(user => ({
-        id: user._id,
+        _id: user._id,
         username: user.username || user.name || "",
         email: user.email,
         online: user.online,
