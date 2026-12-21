@@ -288,6 +288,92 @@ app.get("/api/admin/users", adminAuth, async (req, res) => {
   }
 });
 
+/* ADMIN DELETE USER ACCOUNT */
+
+app.delete("/api/admin/users/:userId", adminAuth, async (req, res) => {
+  try {
+    const userId = req.params.userId;
+
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({ error: "Invalid user ID" });
+    }
+
+    const user = await User.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    // End active calls
+    for (const [callId, call] of activeCalls.entries()) {
+      if (call.callerId === userId || call.receiverId === userId) {
+        const otherId = call.callerId === userId
+          ? call.receiverId
+          : call.callerId;
+
+        const otherSocket = onlineUsers.get(otherId);
+
+        if (otherSocket) {
+          io.to(otherSocket).emit("call:ended", {
+            callId,
+            reason: "user_deleted"
+          });
+        }
+
+        activeCalls.delete(callId);
+      }
+    }
+
+    // Disconnect user if online
+    const socketId = onlineUsers.get(userId);
+
+    if (socketId) {
+      onlineUsers.delete(userId);
+      io.sockets.sockets.get(socketId)?.disconnect(true);
+    }
+
+    // Delete messages and contact requests
+    await Message.deleteMany({
+      $or: [
+        { sender: userId },
+        { receiver: userId }
+      ]
+    });
+
+    await ContactRequest.deleteMany({
+      $or: [
+        { sender: userId },
+        { receiver: userId }
+      ]
+    });
+
+    // Delete pending registration for same email
+    await PendingRegistration.deleteOne({
+      email: user.email
+    });
+
+    // Delete account
+    await User.deleteOne({ _id: userId });
+
+    io.emit("presence", {
+      userId,
+      online: false,
+      lastSeen: new Date()
+    });
+
+    res.json({
+      success: true,
+      message: "User account deleted successfully"
+    });
+
+  } catch (error) {
+    console.error("Admin delete user error:", error);
+    res.status(500).json({
+      error: "Could not delete user account"
+    });
+  }
+});
+
 /* REGISTER */
 
 app.post("/api/register", async (req, res) => {
