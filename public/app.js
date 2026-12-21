@@ -562,6 +562,8 @@ function connect() {
   if (socket) socket.disconnect();
 
   socket = io({ auth: { token } });
+  
+  setupCallEvents();
 
   socket.on("message", message => {
     if (
