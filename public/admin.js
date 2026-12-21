@@ -1,5 +1,4 @@
 
-
 const loginPanel = document.getElementById("loginPanel");
 const dashboard = document.getElementById("dashboard");
 const loginForm = document.getElementById("loginForm");
@@ -21,9 +20,11 @@ function showLogin() {
   loginPanel.classList.remove("hidden");
 }
 
-async function apiRequest(url) {
+async function apiRequest(url, options = {}) {
   const response = await fetch(url, {
+    ...options,
     headers: {
+      ...(options.headers || {}),
       Authorization: "Bearer " + adminToken
     }
   });
@@ -38,7 +39,7 @@ async function apiRequest(url) {
   }
 
   if (!response.ok) {
-    throw new Error(data.message || "Request failed");
+    throw new Error(data.error || data.message || "Request failed");
   }
 
   return data;
@@ -46,7 +47,6 @@ async function apiRequest(url) {
 
 loginForm.addEventListener("submit", async function (event) {
   event.preventDefault();
-
   loginError.textContent = "";
 
   const username = document.getElementById("adminUsername").value.trim();
@@ -62,7 +62,7 @@ loginForm.addEventListener("submit", async function (event) {
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok || !data.token) {
-      throw new Error(data.message || "Invalid admin username or password");
+      throw new Error(data.error || data.message || "Invalid admin username or password");
     }
 
     adminToken = data.token;
@@ -81,18 +81,36 @@ async function loadDashboard() {
 
     const stats = await apiRequest("/api/admin/stats");
 
-    document.getElementById("totalUsers").textContent =
-      stats.totalUsers ?? 0;
-
-    document.getElementById("onlineUsers").textContent =
-      stats.onlineUsers ?? 0;
-
-    document.getElementById("newToday").textContent =
-      stats.newToday ?? 0;
+    document.getElementById("totalUsers").textContent = stats.totalUsers ?? 0;
+    document.getElementById("onlineUsers").textContent = stats.onlineUsers ?? 0;
+    document.getElementById("newToday").textContent = stats.newToday ?? 0;
 
     await loadUsers(currentPage);
   } catch (error) {
     document.getElementById("userMessage").textContent = error.message;
+  }
+}
+
+async function deleteUser(user) {
+  const email = user.email || "this account";
+
+  const confirmed = confirm(
+    "Are you sure you want to permanently delete " + email +
+    "?\n\nThis will also delete this user's messages and contact requests. This cannot be undone."
+  );
+
+  if (!confirmed) return;
+
+  try {
+    await apiRequest("/api/admin/users/" + encodeURIComponent(user._id), {
+      method: "DELETE"
+    });
+
+    alert("User account deleted successfully.");
+
+    await loadDashboard();
+  } catch (error) {
+    alert("Delete failed: " + error.message);
   }
 }
 
@@ -114,7 +132,8 @@ async function loadUsers(page) {
     if (users.length === 0) {
       message.textContent = "No registered users found.";
     } else {
-      message.textContent = "Total registered users: " + (data.total ?? users.length);
+      message.textContent =
+        "Total registered users: " + (data.total ?? users.length);
 
       users.forEach(function (user) {
         const tr = document.createElement("tr");
@@ -133,7 +152,17 @@ async function loadUsers(page) {
           ? new Date(user.createdAt).toLocaleDateString()
           : "—";
 
-        tr.append(username, email, status, signup);
+        const action = document.createElement("td");
+        const deleteBtn = document.createElement("button");
+
+        deleteBtn.textContent = "Delete Account";
+        deleteBtn.style.background = "#dc3545";
+        deleteBtn.addEventListener("click", function () {
+          deleteUser(user);
+        });
+
+        action.appendChild(deleteBtn);
+        tr.append(username, email, status, signup, action);
         table.appendChild(tr);
       });
     }
@@ -143,6 +172,7 @@ async function loadUsers(page) {
 
     document.getElementById("previousBtn").disabled = currentPage <= 1;
     document.getElementById("nextBtn").disabled = currentPage >= totalPages;
+
   } catch (error) {
     message.textContent = error.message;
   }
