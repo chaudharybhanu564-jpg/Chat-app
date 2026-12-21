@@ -498,62 +498,45 @@ $("mobileBackBtn").onclick = () => {
   $("app").querySelector(".chat").classList.remove("mobile-show");
 };
 
+
 /* MESSAGES */
+
+function getUserId(user) {
+  if (!user) return "";
+  if (typeof user === "object") {
+    return String(user._id || user.id || "");
+  }
+  return String(user);
+}
 
 function addMessage(m) {
   const div = document.createElement("div");
 
-  div.className = "bubble " +
-    (String(m.sender) === String(me.id) ? "out" : "in");
+  const senderId = getUserId(m.sender || m.senderId);
+  const myId = getUserId(me?._id || me?.id);
 
-  const time = new Date(m.createdAt).toLocaleTimeString([], {
+  const isOutgoing = senderId === myId;
+
+  div.className = "bubble " + (isOutgoing ? "out" : "in");
+
+  const time = new Date(m.createdAt || Date.now()).toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit"
   });
 
-  div.innerHTML = escapeHtml(m.text) +
-    `<small>${time} ${String(m.sender) === String(me.id) ? "✓✓" : ""}</small>`;
+  const messageText = document.createElement("span");
+  messageText.className = "messageText";
+  messageText.textContent = m.text || "";
+
+  const messageTime = document.createElement("small");
+  messageTime.className = "messageTime";
+  messageTime.textContent = time + (isOutgoing ? " ✓✓" : "");
+
+  div.appendChild(messageText);
+  div.appendChild(messageTime);
 
   $("messages").appendChild(div);
 }
-
-$("form").onsubmit = event => {
-  event.preventDefault();
-
-  const text = $("message").value.trim();
-
-  if (!text || !current || !socket) return;
-
-  socket.emit("send_message", {
-    receiverId: current._id,
-    text
-  });
-
-  socket.emit("typing", {
-    receiverId: current._id,
-    typing: false
-  });
-
-  $("message").value = "";
-};
-
-$("message").oninput = () => {
-  if (!current || !socket) return;
-
-  socket.emit("typing", {
-    receiverId: current._id,
-    typing: true
-  });
-
-  clearTimeout(typingTimer);
-
-  typingTimer = setTimeout(() => {
-    socket.emit("typing", {
-      receiverId: current._id,
-      typing: false
-    });
-  }, 700);
-};
 
 /* SOCKET CONNECTION */
 
