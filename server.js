@@ -980,8 +980,110 @@ socket.on("call:reject", (data) => {
 
   activeCalls.delete(callId);
 });
+ 
+ /* WEBRTC OFFER */
+
+socket.on("call:offer", (data) => {
+  const callId = String(data?.callId || "");
+  const call = activeCalls.get(callId);
+
+  if (!call || call.callerId !== userId || call.status !== "accepted") return;
+  if (!data.offer || typeof data.offer !== "object") return;
+
+  io.to(call.receiverSocketId).emit("call:offer", {
+    callId,
+    offer: data.offer
+  });
+});
+
+/* WEBRTC ANSWER */
+
+socket.on("call:answer", (data) => {
+  const callId = String(data?.callId || "");
+  const call = activeCalls.get(callId);
+
+  if (!call || call.receiverId !== userId || call.status !== "accepted") return;
+  if (!data.answer || typeof data.answer !== "object") return;
+
+  io.to(call.callerSocketId).emit("call:answer", {
+    callId,
+    answer: data.answer
+  });
+});
+
+/* ICE CANDIDATES */
+
+socket.on("call:ice", (data) => {
+  const callId = String(data?.callId || "");
+  const call = activeCalls.get(callId);
+
+  if (!call || call.status !== "accepted") return;
+  if (call.callerId !== userId && call.receiverId !== userId) return;
+  if (!data.candidate || typeof data.candidate !== "object") return;
+
+  const otherId = call.callerId === userId
+    ? call.receiverId
+    : call.callerId;
+
+  const targetSocket = onlineUsers.get(otherId);
+
+  if (targetSocket) {
+    io.to(targetSocket).emit("call:ice", {
+      callId,
+      candidate: data.candidate
+    });
+  }
+});
+
+/* END CALL */
+
+socket.on("call:end", (data) => {
+  const callId = String(data?.callId || "");
+  const call = activeCalls.get(callId);
+
+  if (!call) return;
+
+  if (call.callerId !== userId && call.receiverId !== userId) return;
+
+  const otherId = call.callerId === userId
+    ? call.receiverId
+    : call.callerId;
+
+  const otherSocket = onlineUsers.get(otherId);
+
+  if (otherSocket) {
+    io.to(otherSocket).emit("call:ended", {
+      callId,
+      reason: "ended"
+    });
+  }
+
+  activeCalls.delete(callId);
+});
 
   socket.on("disconnect", async () => {
+
+  /* END ACTIVE CALLS ON DISCONNECT */
+
+for (const [callId, call] of activeCalls.entries()) {
+  if (call.callerId === userId || call.receiverId === userId) {
+    const otherId = call.callerId === userId
+      ? call.receiverId
+      : call.callerId;
+
+    const otherSocket = onlineUsers.get(otherId);
+
+    if (otherSocket) {
+      io.to(otherSocket).emit("call:ended", {
+        callId,
+        reason: "disconnected"
+      });
+    }
+
+    activeCalls.delete(callId);
+  }
+}
+
     if (onlineUsers.get(userId) === socket.id) {
       onlineUsers.delete(userId);
 
