@@ -1,6 +1,5 @@
- 
-let token = sessionStorage.getItem("chat_token");
-let me = JSON.parse(sessionStorage.getItem("chat_user") || "null");
+let token = localStorage.getItem("chat_token"),
+me = JSON.parse(localStorage.getItem("chat_user") || "null");
 
 let socket = null;
 let current = null;
