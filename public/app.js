@@ -894,22 +894,395 @@ document.querySelectorAll(".entCard").forEach(card => {
   });
 });
 
-/* CHAT CALL BUTTON CHECK */
 
-$("voiceCallBtn")?.addEventListener("click", () => {
+/* REAL VOICE AND VIDEO CALL SYSTEM */
+
+let activeCallId = null;
+let activeCallType = null;
+let localStream = null;
+let peerConnection = null;
+let pendingCandidates = [];
+
+const rtcConfig = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" }
+  ]
+};
+
+/* CALL SCREEN */
+
+function createCallScreen() {
+  let screen = $("callScreen");
+
+  if (screen) return screen;
+
+  screen = document.createElement("div");
+  screen.id = "callScreen";
+
+  screen.style.cssText = `
+    position:fixed;
+    inset:0;
+    z-index:99999;
+    background:#111827;
+    color:white;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    padding:20px;
+    gap:15px;
+  `;
+
+  screen.innerHTML = `
+    <h2 id="callTitle">ChatApp Call</h2>
+    <p id="callStatus">Connecting...</p>
+
+    <video id="remoteVideo"
+      autoplay playsinline
+      style="width:100%;max-width:500px;max-height:45vh;background:#000;border-radius:15px">
+    </video>
+
+    <video id="localVideo"
+      autoplay muted playsinline
+      style="width:130px;height:170px;object-fit:cover;background:#333;border-radius:12px">
+    </video>
+
+    <audio id="remoteAudio" autoplay></audio>
+
+    <div id="incomingButtons" style="display:none;gap:15px">
+      <button id="acceptCallBtn">Accept</button>
+      <button id="rejectCallBtn">Reject</button>
+    </div>
+
+    <button id="endCallBtn"
+      style="background:#dc2626;color:white;padding:14px 30px;border:0;border-radius:30px">
+      End Call
+    </button>
+  `;
+
+  document.body.appendChild(screen);
+
+  $("endCallBtn").onclick = () => {
+    if (socket && activeCallId) {
+      socket.emit("call:end", { callId: activeCallId });
+    }
+    cleanupCall();
+  };
+
+  return screen;
+}
+
+/* START MEDIA */
+
+async function startMedia(type) {
+  localStream = await navigator.mediaDevices.getUserMedia({
+    audio: true,
+    video: type === "video"
+  });
+
+  const localVideo = $("localVideo");
+
+  if (localVideo) {
+    localVideo.srcObject = localStream;
+    localVideo.style.display = type === "video" ? "block" : "none";
+  }
+}
+
+/* CREATE CONNECTION */
+
+async function createPeerConnection() {
+  peerConnection = new RTCPeerConnection(rtcConfig);
+
+  localStream.getTracks().forEach(track => {
+    peerConnection.addTrack(track, localStream);
+  });
+
+  peerConnection.ontrack = event => {
+    const stream = event.streams[0];
+
+    if (activeCallType === "video") {
+      $("remoteVideo").srcObject = stream;
+    } else {
+      $("remoteAudio").srcObject = stream;
+    }
+  };
+
+  peerConnection.onicecandidate = event => {
+    if (event.candidate && activeCallId && socket) {
+      socket.emit("call:ice", {
+        callId: activeCallId,
+        candidate: event.candidate
+      });
+    }
+  };
+
+  peerConnection.onconnectionstatechange = () => {
+    if (!peerConnection) return;
+
+    const state = peerConnection.connectionState;
+
+    if (state === "connected") {
+      $("callStatus").textContent = "Connected";
+    }
+
+    if (state === "failed" || state === "disconnected") {
+      $("callStatus").textContent = "Connection interrupted";
+    }
+  };
+}
+
+/* PROCESS WAITING ICE */
+
+async function processPendingCandidates() {
+  if (!peerConnection || !peerConnection.remoteDescription) return;
+
+  for (const candidate of pendingCandidates) {
+    try {
+      await peerConnection.addIceCandidate(
+        new RTCIceCandidate(candidate)
+      );
+    } catch (error) {
+      console.error("ICE error:", error);
+    }
+  }
+
+  pendingCandidates = [];
+}
+
+/* CLEANUP */
+
+function cleanupCall() {
+  if (peerConnection) {
+    peerConnection.close();
+    peerConnection = null;
+  }
+
+  if (localStream) {
+    localStream.getTracks().forEach(track => track.stop());
+    localStream = null;
+  }
+
+  const screen = $("callScreen");
+
+  if (screen) screen.remove();
+
+  activeCallId = null;
+  activeCallType = null;
+  pendingCandidates = [];
+}
+
+/* MAKE CALL */
+
+async function makeCall(type) {
   if (!current) {
     alert("Please select a contact first.");
     return;
   }
 
-  alert("Voice calling setup is coming next!");
+  if (!socket || !socket.connected) {
+    alert("Chat connection is not ready.");
+    return;
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    alert("Camera and microphone are not supported here.");
+    return;
+  }
+
+  try {
+    activeCallType = type;
+
+    createCallScreen();
+
+    $("callTitle").textContent =
+      type === "video" ? "Video Calling" : "Voice Calling";
+
+    $("callStatus").textContent = "Calling...";
+
+    await startMedia(type);
+
+    socket.emit("call:request", {
+      receiverId: current._id,
+      type
+    });
+
+  } catch (error) {
+    console.error("Call start error:", error);
+    cleanupCall();
+    alert("Camera or microphone permission is required.");
+  }
+}
+
+/* INCOMING CALL */
+
+function showIncomingCall(data) {
+  if (activeCallId) {
+    socket.emit("call:reject", { callId: data.callId });
+    return;
+  }
+
+  activeCallId = data.callId;
+  activeCallType = data.type;
+
+  createCallScreen();
+
+  $("callTitle").textContent = "Incoming " +
+    (data.type === "video" ? "Video Call" : "Voice Call");
+
+  $("callStatus").textContent = "Incoming call...";
+
+  $("incomingButtons").style.display = "flex";
+  $("endCallBtn").style.display = "none";
+
+  $("acceptCallBtn").onclick = async () => {
+    $("incomingButtons").style.display = "none";
+    $("endCallBtn").style.display = "block";
+
+    try {
+      await startMedia(activeCallType);
+      await createPeerConnection();
+
+      socket.emit("call:accept", {
+        callId: activeCallId
+      });
+
+      $("callStatus").textContent = "Connecting...";
+
+    } catch (error) {
+      console.error("Accept call error:", error);
+
+      socket.emit("call:reject", {
+        callId: activeCallId
+      });
+
+      cleanupCall();
+      alert("Camera or microphone permission is required.");
+    }
+  };
+
+  $("rejectCallBtn").onclick = () => {
+    socket.emit("call:reject", {
+      callId: activeCallId
+    });
+
+    cleanupCall();
+  };
+}
+
+/* CALL BUTTONS */
+
+$("voiceCallBtn")?.addEventListener("click", () => {
+  makeCall("audio");
 });
 
 $("videoCallBtn")?.addEventListener("click", () => {
-  if (!current) {
-    alert("Please select a contact first.");
-    return;
-  }
-
-  alert("Video calling setup is coming next!");
+  makeCall("video");
 });
+
+/* SOCKET CALL EVENTS */
+
+function setupCallEvents() {
+
+  socket.on("call:incoming", data => {
+    showIncomingCall(data);
+  });
+
+  socket.on("call:outgoing", data => {
+    activeCallId = data.callId;
+    $("callStatus").textContent = "Ringing...";
+  });
+
+  socket.on("call:accepted", async data => {
+    if (data.callId !== activeCallId) return;
+
+    try {
+      await createPeerConnection();
+
+      const offer = await peerConnection.createOffer();
+
+      await peerConnection.setLocalDescription(offer);
+
+      socket.emit("call:offer", {
+        callId: activeCallId,
+        offer: peerConnection.localDescription
+      });
+
+      $("callStatus").textContent = "Connecting...";
+
+    } catch (error) {
+      console.error("Offer error:", error);
+      cleanupCall();
+    }
+  });
+
+  socket.on("call:offer", async data => {
+    if (data.callId !== activeCallId || !peerConnection) return;
+
+    try {
+      await peerConnection.setRemoteDescription(
+        new RTCSessionDescription(data.offer)
+      );
+
+      await processPendingCandidates();
+
+      const answer = await peerConnection.createAnswer();
+
+      await peerConnection.setLocalDescription(answer);
+
+      socket.emit("call:answer", {
+        callId: activeCallId,
+        answer: peerConnection.localDescription
+      });
+
+    } catch (error) {
+      console.error("Offer handling error:", error);
+    }
+  });
+
+  socket.on("call:answer", async data => {
+    if (data.callId !== activeCallId || !peerConnection) return;
+
+    try {
+      await peerConnection.setRemoteDescription(
+        new RTCSessionDescription(data.answer)
+      );
+
+      await processPendingCandidates();
+
+    } catch (error) {
+      console.error("Answer error:", error);
+    }
+  });
+
+  socket.on("call:ice", async data => {
+    if (data.callId !== activeCallId || !peerConnection) return;
+
+    try {
+      if (peerConnection.remoteDescription) {
+        await peerConnection.addIceCandidate(
+          new RTCIceCandidate(data.candidate)
+        );
+      } else {
+        pendingCandidates.push(data.candidate);
+      }
+    } catch (error) {
+      console.error("ICE candidate error:", error);
+    }
+  });
+
+  socket.on("call:rejected", () => {
+    alert("Call rejected.");
+    cleanupCall();
+  });
+
+  socket.on("call:ended", () => {
+    cleanupCall();
+  });
+
+  socket.on("call:error", data => {
+    alert(data.message || "Call failed.");
+    cleanupCall();
+  });
+}
+
