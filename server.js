@@ -888,6 +888,68 @@ io.on("connection", async (socket) => {
       console.error("Typing error:", error);
     }
   });
+  
+   /* START VOICE / VIDEO CALL */
+
+socket.on("call:request", async (data) => {
+  try {
+    const receiverId = String(data?.receiverId || "");
+    const type = data?.type;
+
+    if (!receiverId || receiverId === userId) return;
+    if (!["audio", "video"].includes(type)) return;
+
+    if (!(await areContacts(userId, receiverId))) {
+      socket.emit("call:error", { message: "Contact access required" });
+      return;
+    }
+
+    const receiverSocket = onlineUsers.get(receiverId);
+
+    if (!receiverSocket) {
+      socket.emit("call:error", { message: "User is offline" });
+      return;
+    }
+
+    const busy = [...activeCalls.values()].some(call =>
+      call.callerId === userId ||
+      call.receiverId === userId ||
+      call.callerId === receiverId ||
+      call.receiverId === receiverId
+    );
+
+    if (busy) {
+      socket.emit("call:error", { message: "User is busy" });
+      return;
+    }
+
+    const callId = crypto.randomUUID();
+
+    activeCalls.set(callId, {
+      callerId: userId,
+      receiverId,
+      callerSocketId: socket.id,
+      receiverSocketId: receiverSocket,
+      type,
+      status: "ringing"
+    });
+
+    io.to(receiverSocket).emit("call:incoming", {
+      callId,
+      callerId: userId,
+      type
+    });
+
+    socket.emit("call:outgoing", {
+      callId,
+      receiverId,
+      type
+    });
+
+  } catch (error) {
+    console.error("Call request error:", error);
+  }
+});
 
   socket.on("disconnect", async () => {
     if (onlineUsers.get(userId) === socket.id) {
