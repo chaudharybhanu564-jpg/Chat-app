@@ -965,6 +965,21 @@ socket.on("call:accept", (data) => {
     callId
   });
 });
+  
+  /* REJECT CALL */
+
+socket.on("call:reject", (data) => {
+  const callId = String(data?.callId || "");
+  const call = activeCalls.get(callId);
+
+  if (!call || call.receiverId !== userId || call.status !== "ringing") return;
+
+  io.to(call.callerSocketId).emit("call:rejected", {
+    callId
+  });
+
+  activeCalls.delete(callId);
+});
 
   socket.on("disconnect", async () => {
     if (onlineUsers.get(userId) === socket.id) {
