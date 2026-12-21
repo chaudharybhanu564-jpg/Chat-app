@@ -86,8 +86,8 @@ function saveLogin(data) {
   token = data.token;
   me = data.user;
 
-  sessionStorage.setItem("chat_token", token);
-  sessionStorage.setItem("chat_user", JSON.stringify(me));
+  localStorage.setItem("chat_token", token);
+  localStorage.setItem("chat_user", JSON.stringify(me));
 
   $("otpSection").classList.add("hidden");
   $("authFields").classList.remove("hidden");
