@@ -804,6 +804,9 @@ app.get("/api/messages/:userId", auth, async (req, res) => {
 
 const onlineUsers = new Map();
 
+// ACTIVE VOICE AND VIDEO CALLS
+const activeCalls = new Map();
+
 io.use((socket, next) => {
   try {
     const token = socket.handshake.auth?.token;
