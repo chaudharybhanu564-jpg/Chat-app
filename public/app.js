@@ -641,32 +641,41 @@ $("profileBtn").onclick = () => {
 $("settingsBtn").onclick = () => openFeaturePanel("settingsPanel");
 
 
-/* CONTACT REQUESTS BUTTON */
+/* CONTACT REQUESTS PAGE */
 
 const contactRequestsBtn = $("contactRequestsBtn");
 const contactRequestsPanel = $("contactRequests");
+const backFromRequests = $("backFromRequests");
+
+const sidebar = document.querySelector(".sidebar");
+const chatArea = document.querySelector(".chat");
 
 if (contactRequestsBtn && contactRequestsPanel) {
-  contactRequestsBtn.onclick = async () => {
-    $("app").querySelector(".sidebar").classList.add("mobile-hide");
-    $("app").querySelector(".chat").classList.remove("mobile-show");
 
-    document.querySelectorAll("#app > div").forEach(panel => {
-      if (panel.id !== "contactRequests") {
-        panel.classList.add("hidden");
-      }
-    });
+  contactRequestsPanel.classList.add("hidden");
+
+  contactRequestsBtn.onclick = async () => {
+    $("users").classList.add("hidden");
+    $("search").parentElement.classList.add("hidden");
+    $("searchResults").classList.add("hidden");
 
     contactRequestsPanel.classList.remove("hidden");
+    chatArea.classList.add("hidden");
 
     await loadRequests();
   };
+
+  backFromRequests.onclick = () => {
+    contactRequestsPanel.classList.add("hidden");
+
+    $("users").classList.remove("hidden");
+    $("search").parentElement.classList.remove("hidden");
+    $("searchResults").classList.remove("hidden");
+
+    chatArea.classList.remove("hidden");
+  };
 }
 
-$("backFromRequests")?.addEventListener("click", () => {
-  $("contactRequests").classList.add("hidden");
-  $("app").querySelector(".sidebar").classList.remove("mobile-hide");
-});
 
 
 /* VOICE CONTROL */
