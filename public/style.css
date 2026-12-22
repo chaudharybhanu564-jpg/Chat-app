@@ -488,3 +488,34 @@ button {
     border-radius: 14px;
   }
 }
+
+
+/* MOBILE TOP SPACING FIX */
+
+@media (max-width: 700px) {
+  .app {
+    height: 100vh;
+    height: 100dvh;
+    padding-top: max(env(safe-area-inset-top), 24px);
+    box-sizing: border-box;
+  }
+
+  .sidebar,
+  .chat.mobile-show {
+    min-height: 0;
+  }
+
+  .appHeader,
+  .chatHead {
+    flex-shrink: 0;
+  }
+
+  .messages {
+    min-height: 0;
+  }
+
+  .composer {
+    flex-shrink: 0;
+    padding-bottom: max(env(safe-area-inset-bottom), 15px);
+  }
+}
