@@ -388,40 +388,57 @@ async function sendContactRequest(id, button) {
   }
 }
 
+
 /* LOAD INCOMING REQUESTS */
 
 async function loadRequests() {
+  const container = $("requests");
+  container.innerHTML = "Loading requests...";
+
   try {
     const response = await fetch("/api/contacts/requests", {
       headers: authHeaders()
     });
 
-    if (!response.ok) return;
+    if (!response.ok) {
+      container.innerHTML = "Could not load requests.";
+      return;
+    }
 
     const requests = await response.json();
 
-    $("requests").innerHTML = requests.map(r => `
-      <div class="user">
-        <div class="uinfo">
+    if (!requests.length) {
+      container.innerHTML = "<p>No Contact Requests</p>";
+      return;
+    }
+
+    container.innerHTML = requests.map(r => `
+      <div class="user request-row" style="display:flex;align-items:center;gap:10px;padding:12px;">
+        <div class="uinfo" style="flex:1;">
           <b>${escapeHtml(r.sender.username || r.sender.name || "User")}</b>
         </div>
-        <button class="acceptRequest" data-id="${escapeHtml(String(r.id))}">Accept</button>
-        <button class="rejectRequest" data-id="${escapeHtml(String(r.id))}">Reject</button>
+
+        <div style="display:flex;gap:8px;">
+          <button class="acceptRequest" data-id="${escapeHtml(String(r.id))}">Accept</button>
+          <button class="rejectRequest" data-id="${escapeHtml(String(r.id))}">Reject</button>
+        </div>
       </div>
     `).join("");
 
-    document.querySelectorAll(".acceptRequest").forEach(button => {
+    container.querySelectorAll(".acceptRequest").forEach(button => {
       button.onclick = () => updateRequest(button.dataset.id, "accept");
     });
 
-    document.querySelectorAll(".rejectRequest").forEach(button => {
+    container.querySelectorAll(".rejectRequest").forEach(button => {
       button.onclick = () => updateRequest(button.dataset.id, "reject");
     });
 
-  } catch (error) {
-    console.error("Request loading error:", error);
+  } catch {
+    container.innerHTML = "Network error loading requests.";
   }
 }
+
+/* ACCEPT / REJECT REQUEST */
 
 async function updateRequest(id, action) {
   try {
@@ -448,6 +465,7 @@ async function updateRequest(id, action) {
     alert("Network error.");
   }
 }
+
 
 /* OPEN CHAT */
 
