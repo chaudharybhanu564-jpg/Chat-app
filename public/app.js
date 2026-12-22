@@ -640,22 +640,34 @@ $("profileBtn").onclick = () => {
 
 $("settingsBtn").onclick = () => openFeaturePanel("settingsPanel");
 
+
 /* CONTACT REQUESTS BUTTON */
 
 const contactRequestsBtn = $("contactRequestsBtn");
 const contactRequestsPanel = $("contactRequests");
 
 if (contactRequestsBtn && contactRequestsPanel) {
-  contactRequestsPanel.classList.add("hidden");
-
   contactRequestsBtn.onclick = async () => {
-    contactRequestsPanel.classList.toggle("hidden");
+    $("app").querySelector(".sidebar").classList.add("mobile-hide");
+    $("app").querySelector(".chat").classList.remove("mobile-show");
 
-    if (!contactRequestsPanel.classList.contains("hidden")) {
-      await loadRequests();
-    }
+    document.querySelectorAll("#app > div").forEach(panel => {
+      if (panel.id !== "contactRequests") {
+        panel.classList.add("hidden");
+      }
+    });
+
+    contactRequestsPanel.classList.remove("hidden");
+
+    await loadRequests();
   };
 }
+
+$("backFromRequests")?.addEventListener("click", () => {
+  $("contactRequests").classList.add("hidden");
+  $("app").querySelector(".sidebar").classList.remove("mobile-hide");
+});
+
 
 /* VOICE CONTROL */
 
