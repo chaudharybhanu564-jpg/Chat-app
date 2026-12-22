@@ -573,3 +573,68 @@ button {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+
+/* CONTACT REQUESTS PAGE */
+
+.requests-header {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 16px;
+  border-bottom: 1px solid #ddd;
+}
+
+.requests-header h2 {
+  flex: 1;
+  text-align: center;
+  font-size: 20px;
+  margin: 0;
+}
+
+#backFromRequests {
+  padding: 9px 14px;
+  border: none;
+  border-radius: 8px;
+  background: #e9edef;
+  color: #111;
+  cursor: pointer;
+}
+
+#requests {
+  padding: 12px;
+}
+
+.request-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--panel, #f0f2f5);
+}
+
+.request-row .uinfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.request-row button {
+  padding: 9px 13px;
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.request-row .acceptRequest {
+  background: #128c7e;
+  color: white;
+}
+
+.request-row .rejectRequest {
+  background: #e53935;
+  color: white;
+}
