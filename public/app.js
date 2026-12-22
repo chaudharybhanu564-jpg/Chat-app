@@ -622,6 +622,23 @@ $("profileBtn").onclick = () => {
 
 $("settingsBtn").onclick = () => openFeaturePanel("settingsPanel");
 
+/* CONTACT REQUESTS BUTTON */
+
+const contactRequestsBtn = $("contactRequestsBtn");
+const contactRequestsPanel = $("contactRequests");
+
+if (contactRequestsBtn && contactRequestsPanel) {
+  contactRequestsPanel.classList.add("hidden");
+
+  contactRequestsBtn.onclick = async () => {
+    contactRequestsPanel.classList.toggle("hidden");
+
+    if (!contactRequestsPanel.classList.contains("hidden")) {
+      await loadRequests();
+    }
+  };
+}
+
 /* VOICE CONTROL */
 
 $("voiceControlBtn")?.addEventListener("click", () => {
