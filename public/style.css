@@ -638,3 +638,135 @@ button {
   background: #e53935;
   color: white;
 }
+
+
+/* ===== CLEAN CHAT LIST DESIGN ===== */
+
+#users {
+  flex: 1;
+  overflow-y: auto;
+  background: #ffffff;
+  scrollbar-width: thin;
+}
+
+.user {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 76px;
+  padding: 11px 16px;
+  border-bottom: 1px solid #f0f0f0;
+  cursor: pointer;
+  transition: background .2s ease;
+}
+
+.user:hover {
+  background: #f5f7f7;
+}
+
+.user:active {
+  background: #eaf2ef;
+}
+
+/* Profile photo inside chat list */
+
+.user .avatar {
+  width: 52px;
+  height: 52px;
+  min-width: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #d9fdd3;
+  border: 1px solid #edf0f0;
+}
+
+/* User information */
+
+.user .uinfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.user .uinfo b {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  color: #111b21;
+  margin-bottom: 6px;
+}
+
+.user .uinfo small {
+  display: block;
+  color: #667781;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Online indicator */
+
+.user .online-dot {
+  width: 10px;
+  height: 10px;
+  min-width: 10px;
+  border-radius: 50%;
+  background: #25d366;
+  border: 2px solid white;
+}
+
+/* Selected chat */
+
+.user.active {
+  background: #e9edef;
+}
+
+/* Search box */
+
+.search {
+  margin: 8px 12px;
+  border-radius: 10px;
+  background: #f0f2f5;
+  border: 1px solid transparent;
+}
+
+.search:focus-within {
+  border-color: #008f75;
+  background: white;
+}
+
+/* My profile photo */
+
+#myAvatar {
+  overflow: hidden;
+  object-fit: cover;
+}
+
+/* Chat header profile photo */
+
+#chatAvatar {
+  overflow: hidden;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+/* Large profile photo */
+
+.largeAvatar {
+  overflow: hidden;
+  object-fit: cover;
+  border: 3px solid #e7f5f1;
+}
+
+@media (max-width: 700px) {
+  .user {
+    min-height: 74px;
+    padding: 10px 13px;
+  }
+
+  .user .avatar {
+    width: 50px;
+    height: 50px;
+    min-width: 50px;
+  }
+}
