@@ -654,8 +654,10 @@ $("profileBtn").onclick = () => {
 
     $("profileName").textContent = username;
     $("profileEmail").textContent = me.email || "";
-    $("myAvatar").textContent = username[0].toUpperCase();
-    $("profileAvatar").textContent = username[0].toUpperCase();
+
+    setAvatar($("myAvatar"), me);
+    setAvatar($("profileAvatar"), me);
+
     $("profileAbout").textContent = me.bio || "";
   }
 
