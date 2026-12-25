@@ -145,14 +145,14 @@ const messageSchema = new mongoose.Schema({
 const Message = mongoose.model("Message", messageSchema);
 
 /* HELPERS */
-
 function publicUser(user) {
   return {
     id: user._id,
     username: user.username || user.name || "",
     name: user.username || user.name || "",
     email: user.email,
-    bio: user.bio || ""
+    bio: user.bio || "",
+    avatarUrl: user.avatarUrl || ""
   };
 }
 
