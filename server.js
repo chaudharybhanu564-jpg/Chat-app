@@ -145,6 +145,7 @@ const messageSchema = new mongoose.Schema({
 const Message = mongoose.model("Message", messageSchema);
 
 /* HELPERS */
+
 function publicUser(user) {
   return {
     id: user._id,
@@ -617,6 +618,88 @@ app.get("/api/me", auth, async (req, res) => {
   } catch {
     res.status(500).json({ error: "Could not load profile" });
   }
+});
+
+/* PROFILE PHOTO UPLOAD */
+
+app.post("/api/profile/photo", auth, (req, res) => {
+  upload.single("photo")(req, res, async (uploadError) => {
+    if (uploadError) {
+      return res.status(400).json({
+        error: uploadError.message || "Photo upload failed"
+      });
+    }
+
+    try {
+      if (!req.file) {
+        return res.status(400).json({
+          error: "Please select a photo"
+        });
+      }
+
+      const extensions = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp"
+      };
+
+      const extension = extensions[req.file.mimetype];
+
+      if (!extension) {
+        return res.status(400).json({
+          error: "Only JPG, PNG and WEBP images are allowed"
+        });
+      }
+
+      const filePath = `${req.userId}/${crypto.randomUUID()}.${extension}`;
+
+      const { error: storageError } = await supabase.storage
+        .from("chatapp-media")
+        .upload(filePath, req.file.buffer, {
+          contentType: req.file.mimetype,
+          upsert: false
+        });
+
+      if (storageError) {
+        console.error("Supabase upload error:", storageError);
+        return res.status(500).json({
+          error: "Could not upload profile photo"
+        });
+      }
+
+      const { data } = supabase.storage
+        .from("chatapp-media")
+        .getPublicUrl(filePath);
+
+      const user = await User.findByIdAndUpdate(
+        req.userId,
+        { avatarUrl: data.publicUrl },
+        { new: true }
+      );
+
+      if (!user) {
+        await supabase.storage
+          .from("chatapp-media")
+          .remove([filePath]);
+
+        return res.status(404).json({
+          error: "User not found"
+        });
+      }
+
+      res.json({
+        success: true,
+        message: "Profile photo updated",
+        user: publicUser(user)
+      });
+
+    } catch (error) {
+      console.error("Profile photo error:", error);
+      res.status(500).json({
+        error: "Could not update profile photo"
+      });
+    }
+  });
 });
 
 /* UPDATE PROFILE */
