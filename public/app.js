@@ -502,8 +502,8 @@ async function openChat(id) {
   renderUsers(users);
 
   $("chatName").textContent = displayName(current);
-  $("chatAvatar").textContent = displayName(current)[0].toUpperCase();
-  $("chatStatus").textContent = current.online ? "online" : "offline";
+setAvatar($("chatAvatar"), current);
+$("chatStatus").textContent = current.online ? "online" : "offline";
 
   $("message").disabled = false;
   $("send").disabled = false;
