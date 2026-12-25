@@ -7,6 +7,8 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const { Server } = require("socket.io");
+const { createClient } = require("@supabase/supabase-js");
+const multer = require("multer");
 
 const app = express();
 const server = http.createServer(app);
