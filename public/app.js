@@ -356,32 +356,42 @@ async function searchUsers(q) {
     const results = await response.json();
 
     if (!response.ok) {
-      $("searchResults").textContent = results.error || "Search failed";
+      $("searchResults").textContent =
+        results.error || "Search failed";
+      return;
+    }
+
+    if (!results.length) {
+      $("searchResults").innerHTML = "<p>No users found.</p>";
       return;
     }
 
     $("searchResults").innerHTML = results.map(u => `
       <div class="user searchUser">
-        <div class="avatar">${escapeHtml(displayName(u)[0].toUpperCase())}</div>
+        <div class="avatar"></div>
         <div class="uinfo">
           <b>${escapeHtml(displayName(u))}</b>
           <small>${escapeHtml(u.email || "")}</small>
         </div>
-        <button class="addContactBtn" data-id="${escapeHtml(String(u.id))}">
+        <button class="addContactBtn"
+          data-id="${escapeHtml(String(u.id))}">
           Add
         </button>
       </div>
     `).join("");
 
-    if (!results.length) {
-      $("searchResults").innerHTML = "<p>No users found.</p>";
-    }
+    document.querySelectorAll("#searchResults .searchUser")
+      .forEach((element, index) => {
+        setAvatar(element.querySelector(".avatar"), results[index]);
+      });
 
     document.querySelectorAll(".addContactBtn").forEach(button => {
-      button.onclick = () => sendContactRequest(button.dataset.id, button);
+      button.onclick = () =>
+        sendContactRequest(button.dataset.id, button);
     });
 
-  } catch {
+  } catch (error) {
+    console.error("Search error:", error);
     $("searchResults").textContent = "Search failed. Try again.";
   }
 }
