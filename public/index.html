@@ -182,29 +182,39 @@
 
 
   <!-- PROFILE PANEL -->
-  <section id="profilePanel" class="featurePanel hidden">
+<section id="profilePanel" class="featurePanel hidden">
 
-    <div class="panelHeader">
-      <button class="backBtn" data-close="profilePanel">←</button>
-      <h2>Profile</h2>
-    </div>
+  <div class="panelHeader">
+    <button class="backBtn" data-close="profilePanel">←</button>
+    <h2>Profile</h2>
+  </div>
 
-    <div class="profileContent">
+  <div class="profileContent">
 
-      <div class="largeAvatar" id="profileAvatar">M</div>
+    <div class="largeAvatar" id="profileAvatar">M</div>
 
-      <h2 id="profileName">My Profile</h2>
-      <p id="profileEmail">Email</p>
-      <p id="profileAbout">Hey there! I am using ChatApp.</p>
+    <input
+      type="file"
+      id="profilePhotoInput"
+      accept="image/jpeg,image/png,image/webp"
+      hidden
+    >
 
-      <button class="panelAction" id="editProfileBtn">
-        👤 Edit Profile
-      </button>
+    <button class="panelAction" id="selectProfilePhotoBtn" type="button">
+      📷 Change Profile Photo
+    </button>
 
-    </div>
+    <h2 id="profileName">My Profile</h2>
+    <p id="profileEmail">Email</p>
+    <p id="profileAbout">Hey there! I am using ChatApp.</p>
 
-  </section>
+    <button class="panelAction" id="editProfileBtn">
+      👤 Edit Profile
+    </button>
 
+  </div>
+
+</section>
 
   <!-- SETTINGS PANEL -->
   <section id="settingsPanel" class="featurePanel hidden">
