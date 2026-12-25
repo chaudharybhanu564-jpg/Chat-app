@@ -24,6 +24,30 @@ function displayName(user) {
   return user?.username || user?.name || "User";
 }
 
+/* PROFILE PHOTO DISPLAY */
+
+function setAvatar(element, user) {
+  if (!element) return;
+
+  const photo = user?.avatarUrl;
+
+  element.innerHTML = "";
+  element.style.overflow = "hidden";
+
+  if (photo) {
+    const img = document.createElement("img");
+    img.src = photo;
+    img.alt = displayName(user);
+    img.style.width = "100%";
+    img.style.height = "100%";
+    img.style.objectFit = "cover";
+    img.style.borderRadius = "50%";
+    element.appendChild(img);
+  } else {
+    element.textContent = displayName(user)[0].toUpperCase();
+  }
+}
+
 function showApp() {
   auth.classList.add("hidden");
   app.classList.remove("hidden");
