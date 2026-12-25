@@ -822,7 +822,9 @@ app.get("/api/users/search", auth, async (req, res) => {
         { username: { $regex: q, $options: "i" } },
         { name: { $regex: q, $options: "i" } }
       ]
-    }).select("username name email online lastSeen").limit(30);
+    })
+      .select("username name email online lastSeen avatarUrl")
+      .limit(30);
 
     res.json(users.map(user => ({
       id: user._id,
@@ -830,7 +832,8 @@ app.get("/api/users/search", auth, async (req, res) => {
       name: user.username || user.name || "",
       email: user.email,
       online: user.online,
-      lastSeen: user.lastSeen
+      lastSeen: user.lastSeen,
+      avatarUrl: user.avatarUrl || ""
     })));
   } catch (error) {
     res.status(500).json({ error: "Search failed" });
