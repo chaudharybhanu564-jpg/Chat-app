@@ -53,7 +53,7 @@ function showApp() {
   app.classList.remove("hidden");
 
   if (me) {
-    $("myAvatar").textContent = displayName(me)[0].toUpperCase();
+    setAvatar($("myAvatar"), me);
   }
 
   connect();
