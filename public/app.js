@@ -316,7 +316,7 @@ function renderUsers(list) {
   $("users").innerHTML = list.map(u => `
     <div class="user ${current && String(current._id) === String(u._id) ? "active" : ""}"
          data-id="${escapeHtml(String(u._id))}">
-      <div class="avatar">${escapeHtml(displayName(u)[0].toUpperCase())}</div>
+      <div class="avatar"></div>
       <div class="uinfo">
         <b>${escapeHtml(displayName(u))}</b>
         <small>${u.online ? '<span class="dot"></span>online' : 'offline'}</small>
@@ -325,6 +325,8 @@ function renderUsers(list) {
   `).join("");
 
   document.querySelectorAll("#users .user").forEach(element => {
+    const user = list.find(u => String(u._id) === element.dataset.id);
+    setAvatar(element.querySelector(".avatar"), user);
     element.onclick = () => openChat(element.dataset.id);
   });
 }
