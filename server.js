@@ -91,6 +91,10 @@ const userSchema = new mongoose.Schema({
     default: "Hey there! I am using ChatApp.",
     maxlength: 200
   },
+ avatarUrl: {
+  type: String,
+  default: ""
+ },
   password: { type: String, required: true },
   online: { type: Boolean, default: false },
   lastSeen: { type: Date, default: Date.now }
