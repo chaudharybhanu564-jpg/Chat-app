@@ -851,7 +851,7 @@ app.get("/api/users", auth, async (req, res) => {
     );
 
     const users = await User.find({ _id: { $in: ids } })
-      .select("username name email online lastSeen");
+      .select("username name email online lastSeen avatarUrl");
 
     res.json(users.map(user => ({
       id: user._id,
@@ -859,7 +859,8 @@ app.get("/api/users", auth, async (req, res) => {
       name: user.username || user.name || "",
       email: user.email,
       online: user.online,
-      lastSeen: user.lastSeen
+      lastSeen: user.lastSeen,
+      avatarUrl: user.avatarUrl || ""
     })));
   } catch (error) {
     res.status(500).json({ error: "Could not load contacts" });
