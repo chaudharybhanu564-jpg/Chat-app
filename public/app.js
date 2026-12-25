@@ -664,6 +664,72 @@ $("profileBtn").onclick = () => {
   openFeaturePanel("profilePanel");
 };
 
+/* PROFILE PHOTO UPLOAD */
+
+$("selectProfilePhotoBtn")?.addEventListener("click", () => {
+  $("profilePhotoInput").click();
+});
+
+$("profilePhotoInput")?.addEventListener("change", async () => {
+  const input = $("profilePhotoInput");
+  const file = input.files[0];
+
+  if (!file) return;
+
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+  ];
+
+  if (!allowedTypes.includes(file.type)) {
+    alert("Please select JPG, PNG or WEBP image.");
+    input.value = "";
+    return;
+  }
+
+  const button = $("selectProfilePhotoBtn");
+  button.disabled = true;
+  button.textContent = "Uploading...";
+
+  try {
+    const formData = new FormData();
+    formData.append("photo", file);
+
+    const response = await fetch("/api/profile/photo", {
+      method: "POST",
+      headers: authHeaders(),
+      body: formData
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      alert(data.error || "Photo upload failed.");
+      return;
+    }
+
+    me = data.user;
+
+    localStorage.setItem("chat_user", JSON.stringify(me));
+
+    setAvatar($("myAvatar"), me);
+    setAvatar($("profileAvatar"), me);
+
+    await loadUsers();
+
+    alert("Profile photo updated successfully!");
+
+  } catch (error) {
+    console.error("Photo upload error:", error);
+    alert("Network error. Please try again.");
+  } finally {
+    button.disabled = false;
+    button.textContent = "📷 Change Profile Photo";
+    input.value = "";
+  }
+});
+
 /* SETTINGS */
 
 $("settingsBtn").onclick = () => openFeaturePanel("settingsPanel");
